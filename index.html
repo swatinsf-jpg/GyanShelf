@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -12,10 +12,64 @@
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>Study FlipBook – Premium Offline Digital Library</title>
 
-  <!-- Early PWA Install Prompt & Service Worker Registration -->
+  <style>
+    html, body {
+      background-color: #0f172a;
+      color: #f8fafc;
+      margin: 0;
+      padding: 0;
+    }
+    @keyframes bootspin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+
+  <!-- Early PWA Install, SW Registration & White-Screen Watchdog -->
   <script>
     window.__deferredInstallPrompt = null;
     window.__swRegistered = false;
+    window.__appMounted = false;
+
+    window.__hardResetApp = async function () {
+      try {
+        if ('serviceWorker' in navigator) {
+          var regs = await navigator.serviceWorker.getRegistrations();
+          for (var i = 0; i < regs.length; i++) await regs[i].unregister();
+        }
+        if ('caches' in window) {
+          var keys = await caches.keys();
+          for (var j = 0; j < keys.length; j++) await caches.delete(keys[j]);
+        }
+      } catch (_) {}
+      window.location.reload();
+    };
+
+    window.__showBootError = function (msg) {
+      var errBox = document.getElementById('boot-error');
+      var resetBtn = document.getElementById('boot-reset-btn');
+      var status = document.getElementById('boot-status');
+      if (status) status.textContent = 'Unable to start app';
+      if (errBox) {
+        errBox.style.display = 'block';
+        errBox.textContent = msg;
+      }
+      if (resetBtn) resetBtn.style.display = 'inline-block';
+    };
+
+    window.addEventListener('error', function (e) {
+      if (!window.__appMounted) {
+        window.__showBootError('Error: ' + (e.message || 'Script failed to load. Check internet once.'));
+      }
+    });
+
+    setTimeout(function () {
+      if (!window.__appMounted) {
+        var resetBtn = document.getElementById('boot-reset-btn');
+        var status = document.getElementById('boot-status');
+        if (status) status.textContent = 'Taking longer than expected. Tap below to refresh cache:';
+        if (resetBtn) resetBtn.style.display = 'inline-block';
+      }
+    }, 6500);
 
     window.addEventListener('beforeinstallprompt', function (e) {
       e.preventDefault();
@@ -32,8 +86,9 @@
       window.addEventListener('load', function () {
         navigator.serviceWorker
           .register('./sw.js', { scope: './' })
-          .then(function () {
+          .then(function (reg) {
             window.__swRegistered = true;
+            reg.update().catch(function () {});
             window.dispatchEvent(new Event('pwa-sw-ready'));
           })
           .catch(function (err) {
@@ -46,36 +101,38 @@
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          colors: {
-            navy: {
-              850: '#131c31',
-              900: '#0f172a',
-              950: '#090d16',
+    if (window.tailwind) {
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            colors: {
+              navy: {
+                850: '#131c31',
+                900: '#0f172a',
+                950: '#090d16',
+              },
+              wood: {
+                light: '#d4a373',
+                medium: '#9c6644',
+                dark: '#582f0e',
+                shelf: '#3d1e0a',
+              },
+              paper: {
+                cream: '#fdfbf7',
+                sepia: '#f4ecd8',
+                aged: '#e8dec3',
+              }
             },
-            wood: {
-              light: '#d4a373',
-              medium: '#9c6644',
-              dark: '#582f0e',
-              shelf: '#3d1e0a',
-            },
-            paper: {
-              cream: '#fdfbf7',
-              sepia: '#f4ecd8',
-              aged: '#e8dec3',
+            fontFamily: {
+              serif: ['Georgia', 'Cambria', '"Times New Roman"', 'Times', 'serif'],
+              sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+              hindi: ['"Noto Sans Devanagari"', 'sans-serif'],
             }
-          },
-          fontFamily: {
-            serif: ['Georgia', 'Cambria', '"Times New Roman"', 'Times', 'serif'],
-            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-            hindi: ['"Noto Sans Devanagari"', 'sans-serif'],
           }
         }
-      }
-    };
+      };
+    }
   </script>
 
   <!-- Google Fonts -->
@@ -83,13 +140,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&family=Merriweather:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 
-  <!-- React & ReactDOM -->
-  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <!-- Babel for JSX -->
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-  <!-- PDF.js for Real Offline PDF Rendering -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Reliable jsDelivr Scripts (No crossorigin / opaque conflict) -->
+  <script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
 
   <style>
     * {
@@ -174,13 +229,51 @@
   </style>
 </head>
 <body class="bg-slate-100 text-slate-900 dark:bg-navy-950 dark:text-slate-100 transition-colors duration-200">
-  <div id="root"></div>
+  <div id="root">
+    <!-- Visible Boot Loader (Prevents White Display) -->
+    <div id="boot-loader" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0f172a;color:#f8fafc;font-family:system-ui,sans-serif;padding:24px;text-align:center;">
+      <div style="width:44px;height:44px;border:4px solid #f59e0b;border-top-color:transparent;border-radius:50%;animation:bootspin 0.8s linear infinite;margin-bottom:16px;"></div>
+      <div style="font-size:18px;font-weight:700;color:#fbbf24;">Study FlipBook</div>
+      <div id="boot-status" style="font-size:13px;color:#94a3b8;margin-top:6px;">Loading Offline Library...</div>
+      <div id="boot-error" style="display:none;margin-top:16px;max-width:340px;background:#1e293b;border:1px solid #ef4444;border-radius:12px;padding:12px;font-size:12px;color:#fca5a5;"></div>
+      <button id="boot-reset-btn" onclick="window.__hardResetApp()" style="display:none;margin-top:14px;padding:10px 18px;border-radius:10px;border:none;background:#f59e0b;color:#0f172a;font-weight:700;font-size:13px;cursor:pointer;">
+        Clear Cache & Reload App
+      </button>
+    </div>
+  </div>
 
   <script type="text/babel">
     const { useState, useEffect, useRef, useMemo, useCallback } = React;
 
     if (window.pdfjsLib) {
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+    }
+
+    // =========================================================================
+    // 0. REACT ERROR BOUNDARY (PREVENTS WHITE SCREEN ON RUNTIME ERRORS)
+    // =========================================================================
+    class ErrorBoundary extends React.Component {
+      constructor(props) {
+        super(props);
+        this.state = { hasError: false, message: '' };
+      }
+      static getDerivedStateFromError(error) {
+        return { hasError: true, message: error?.message || 'Unexpected UI Error' };
+      }
+      render() {
+        if (this.state.hasError) {
+          return (
+            <div style={{ minHeight: '100vh', background: '#0f172a', color: '#f8fafc', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center' }}>
+              <h2 style={{ fontSize: 18, fontWeight: 700, color: '#fbbf24', marginBottom: 8 }}>Study FlipBook Recovery</h2>
+              <p style={{ fontSize: 12, color: '#fca5a5', background: '#1e293b', padding: 12, borderRadius: 12, maxWidth: 360, marginBottom: 14 }}>{this.state.message}</p>
+              <button onClick={() => window.__hardResetApp()} style={{ padding: '10px 18px', borderRadius: 10, border: 'none', background: '#f59e0b', color: '#0f172a', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
+                Clear Cache & Reload
+              </button>
+            </div>
+          );
+        }
+        return this.props.children;
+      }
     }
 
     // =========================================================================
@@ -421,61 +514,4 @@
           {
             title: 'Mastering All 12 Tenses',
             chapter: 'Section A: Core Grammar',
-            content: `Tense Structure Matrix:\n\n1. Present Simple: Subject + V₁(s/es) + Object\n   Use: Universal truths, daily habits.\n2. Present Continuous: Sub + is/am/are + V₁-ing\n3. Present Perfect: Sub + has/have + V₃\n\n4. Past Simple: Sub + V₂ + Object\n5. Past Perfect: Sub + had + V₃ (Action completed before another past action)\n\n6. Future Simple: Sub + will/shall + V₁`
-          },
-          {
-            title: 'Active & Passive Voice Rules',
-            chapter: 'Section B: Transformation',
-            content: `Golden Rules for Voice Change:\n• Object of Active becomes Subject of Passive.\n• Always use Past Participle (V₃) in Passive Voice.\n• Use 'by' before the agent.\n\nTense Conversions:\n• V₁ → is/am/are + V₃\n• V₂ → was/were + V₃\n• is/am/are + V-ing → is/am/are + being + V₃\n• has/have + V₃ → has/have + been + V₃\n• Modal + V₁ → Modal + be + V₃`
-          },
-          {
-            title: 'Direct & Indirect Speech (Narration)',
-            chapter: 'Section C: Reported Speech',
-            content: `Reporting Verb in Past Tense Shifts:\n• Present Simple → Past Simple\n• Present Continuous → Past Continuous\n• Present Perfect → Past Perfect\n• Past Simple → Past Perfect\n• will → would | can → could | may → might\n\nTime & Place Changes:\n• now → then | today → that day\n• tomorrow → the next day | yesterday → the previous day\n• here → there | this → that`
-          },
-          {
-            title: 'High-Frequency Academic Vocabulary',
-            chapter: 'Section D: Word Power',
-            content: `1. Ubiquitous (adj): Present everywhere at the same time.\n2. Pragmatic (adj): Dealing with things sensibly and realistically.\n3. Resilience (noun): The capacity to recover quickly from difficulties.\n4. Ephemeral (adj): Lasting for a very short time.\n5. Alacrity (noun): Brisk and cheerful readiness.\n6. Benevolent (adj): Well-meaning and kindly.`
-          }
-        ]
-      },
-      {
-        id: 'book-brain-tips',
-        title: 'Topper’s Study Secrets & Brain Boosters',
-        subtitle: 'Memory Palaces, Active Recall & Exam Psychology',
-        author: 'Cognitive Learning Lab',
-        category: 'Study Skills',
-        type: 'builtin',
-        coverGradient: 'from-purple-700 via-fuchsia-800 to-slate-900',
-        accentColor: '#a855f7',
-        favorite: true,
-        lastPage: 1,
-        lastOpened: Date.now() - 36000000,
-        createdAt: Date.now() - 86400000 * 2,
-        bookmarks: [1],
-        highlights: {},
-        pageNotes: {},
-        pages: [
-          {
-            title: 'Active Recall & Spaced Repetition',
-            chapter: 'Chapter 1: Memory Science',
-            content: `Why Re-reading Fails:\nPassive re-reading creates an illusion of competence. Testing yourself forces the brain to retrieve neural pathways.\n\nThe 1-3-7-21 Revision Rule:\n• Day 1: Learn & summarize the chapter.\n• Day 3: Solve 10 practice questions without notes.\n• Day 7: Quick 10-minute formula/concept review.\n• Day 21: Full mock test evaluation.`
-          },
-          {
-            title: 'The Feynman Technique',
-            chapter: 'Chapter 2: Deep Understanding',
-            content: `4 Steps to Master Any Complex Topic:\n1. Pick a concept and write its title at the top of a blank page.\n2. Explain it in simple, plain language as if teaching a 12-year-old.\n3. Identify gaps where you stumble or use jargon — go back to the book.\n4. Simplify and create vivid analogies.`
-          },
-          {
-            title: 'Exam Hall Time Management',
-            chapter: 'Chapter 3: Peak Performance',
-            content: `The 15-Minute Reading Strategy:\n• Categorize questions into A (100% sure), B (Need calculation), C (Tricky).\n• Attempt Section A first to build unstoppable momentum.\n• Leave 15 minutes at the end strictly for checking units, signs (+ / -), and question numbers.`
-          }
-        ]
-      }
-    ];
-
-    const EDUCATIONAL_DATA = {
-      mathsFormulas: [
-        { chapter: 'Real Num
+            content: `Tense Structure Matrix:\n\n1. Present Simple: Subject + V₁(s/es) + Object\n   Use: Universal truths, daily habits.\n2. Present Continuous: S
