@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -12,64 +12,10 @@
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <title>Study FlipBook – Premium Offline Digital Library</title>
 
-  <style>
-    html, body {
-      background-color: #0f172a;
-      color: #f8fafc;
-      margin: 0;
-      padding: 0;
-    }
-    @keyframes bootspin {
-      to { transform: rotate(360deg); }
-    }
-  </style>
-
-  <!-- Early PWA Install, SW Registration & White-Screen Watchdog -->
+  <!-- Early PWA Install Prompt & Service Worker Registration -->
   <script>
     window.__deferredInstallPrompt = null;
     window.__swRegistered = false;
-    window.__appMounted = false;
-
-    window.__hardResetApp = async function () {
-      try {
-        if ('serviceWorker' in navigator) {
-          var regs = await navigator.serviceWorker.getRegistrations();
-          for (var i = 0; i < regs.length; i++) await regs[i].unregister();
-        }
-        if ('caches' in window) {
-          var keys = await caches.keys();
-          for (var j = 0; j < keys.length; j++) await caches.delete(keys[j]);
-        }
-      } catch (_) {}
-      window.location.reload();
-    };
-
-    window.__showBootError = function (msg) {
-      var errBox = document.getElementById('boot-error');
-      var resetBtn = document.getElementById('boot-reset-btn');
-      var status = document.getElementById('boot-status');
-      if (status) status.textContent = 'Unable to start app';
-      if (errBox) {
-        errBox.style.display = 'block';
-        errBox.textContent = msg;
-      }
-      if (resetBtn) resetBtn.style.display = 'inline-block';
-    };
-
-    window.addEventListener('error', function (e) {
-      if (!window.__appMounted) {
-        window.__showBootError('Error: ' + (e.message || 'Script failed to load. Check internet once.'));
-      }
-    });
-
-    setTimeout(function () {
-      if (!window.__appMounted) {
-        var resetBtn = document.getElementById('boot-reset-btn');
-        var status = document.getElementById('boot-status');
-        if (status) status.textContent = 'Taking longer than expected. Tap below to refresh cache:';
-        if (resetBtn) resetBtn.style.display = 'inline-block';
-      }
-    }, 6500);
 
     window.addEventListener('beforeinstallprompt', function (e) {
       e.preventDefault();
@@ -86,9 +32,8 @@
       window.addEventListener('load', function () {
         navigator.serviceWorker
           .register('./sw.js', { scope: './' })
-          .then(function (reg) {
+          .then(function () {
             window.__swRegistered = true;
-            reg.update().catch(function () {});
             window.dispatchEvent(new Event('pwa-sw-ready'));
           })
           .catch(function (err) {
@@ -96,43 +41,63 @@
           });
       });
     }
+
+    async function clearCacheAndReload() {
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+        }
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(function (r) { return r.unregister(); }));
+        }
+      } catch (e) {}
+      window.location.reload(true);
+    }
+
+    window.addEventListener('error', function (ev) {
+      var box = document.getElementById('boot-error-box');
+      if (box) {
+        box.style.display = 'block';
+        box.textContent = 'Error: ' + (ev.message || 'Failed to load scripts');
+      }
+    });
   </script>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
-    if (window.tailwind) {
-      tailwind.config = {
-        darkMode: 'class',
-        theme: {
-          extend: {
-            colors: {
-              navy: {
-                850: '#131c31',
-                900: '#0f172a',
-                950: '#090d16',
-              },
-              wood: {
-                light: '#d4a373',
-                medium: '#9c6644',
-                dark: '#582f0e',
-                shelf: '#3d1e0a',
-              },
-              paper: {
-                cream: '#fdfbf7',
-                sepia: '#f4ecd8',
-                aged: '#e8dec3',
-              }
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            navy: {
+              850: '#131c31',
+              900: '#0f172a',
+              950: '#090d16',
             },
-            fontFamily: {
-              serif: ['Georgia', 'Cambria', '"Times New Roman"', 'Times', 'serif'],
-              sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-              hindi: ['"Noto Sans Devanagari"', 'sans-serif'],
+            wood: {
+              light: '#d4a373',
+              medium: '#9c6644',
+              dark: '#582f0e',
+              shelf: '#3d1e0a',
+            },
+            paper: {
+              cream: '#fdfbf7',
+              sepia: '#f4ecd8',
+              aged: '#e8dec3',
             }
+          },
+          fontFamily: {
+            serif: ['Georgia', 'Cambria', '"Times New Roman"', 'Times', 'serif'],
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            hindi: ['"Noto Sans Devanagari"', 'sans-serif'],
           }
         }
-      };
-    }
+      }
+    };
   </script>
 
   <!-- Google Fonts -->
@@ -140,11 +105,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&family=Merriweather:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 
-  <!-- Reliable jsDelivr Scripts (No crossorigin / opaque conflict) -->
-  <script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@babel/standalone/babel.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <!-- React & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <!-- Babel for JSX -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- PDF.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 
   <style>
     * {
@@ -230,50 +197,24 @@
 </head>
 <body class="bg-slate-100 text-slate-900 dark:bg-navy-950 dark:text-slate-100 transition-colors duration-200">
   <div id="root">
-    <!-- Visible Boot Loader (Prevents White Display) -->
-    <div id="boot-loader" style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0f172a;color:#f8fafc;font-family:system-ui,sans-serif;padding:24px;text-align:center;">
-      <div style="width:44px;height:44px;border:4px solid #f59e0b;border-top-color:transparent;border-radius:50%;animation:bootspin 0.8s linear infinite;margin-bottom:16px;"></div>
-      <div style="font-size:18px;font-weight:700;color:#fbbf24;">Study FlipBook</div>
-      <div id="boot-status" style="font-size:13px;color:#94a3b8;margin-top:6px;">Loading Offline Library...</div>
-      <div id="boot-error" style="display:none;margin-top:16px;max-width:340px;background:#1e293b;border:1px solid #ef4444;border-radius:12px;padding:12px;font-size:12px;color:#fca5a5;"></div>
-      <button id="boot-reset-btn" onclick="window.__hardResetApp()" style="display:none;margin-top:14px;padding:10px 18px;border-radius:10px;border:none;background:#f59e0b;color:#0f172a;font-weight:700;font-size:13px;cursor:pointer;">
-        Clear Cache & Reload App
+    <!-- Loading Splash Screen (Replaced automatically when React mounts) -->
+    <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#090d16;color:#f8fafc;padding:24px;text-align:center;">
+      <div style="width:48px;height:48px;border:4px solid #f59e0b;border-top-color:transparent;border-radius:50%;animation:spin 1s linear infinite;margin-bottom:16px;"></div>
+      <h2 style="font-size:20px;font-weight:800;color:#fbbf24;margin-bottom:6px;">Study FlipBook</h2>
+      <p style="font-size:13px;color:#94a3b8;margin-bottom:16px;">Loading Offline Digital Library...</p>
+      <div id="boot-error-box" style="display:none;max-width:440px;background:#1e1b2e;border:1px solid #ef4444;color:#fca5a5;padding:12px;border-radius:12px;font-size:12px;margin-bottom:16px;word-break:break-word;"></div>
+      <button onclick="clearCacheAndReload()" style="background:#f59e0b;color:#090d16;font-weight:700;font-size:13px;padding:10px 18px;border-radius:10px;border:none;cursor:pointer;">
+        Clear Cache &amp; Reload App
       </button>
     </div>
+    <style>@keyframes spin{to{transform:rotate(360deg)}}</style>
   </div>
 
   <script type="text/babel">
     const { useState, useEffect, useRef, useMemo, useCallback } = React;
 
     if (window.pdfjsLib) {
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
-    }
-
-    // =========================================================================
-    // 0. REACT ERROR BOUNDARY (PREVENTS WHITE SCREEN ON RUNTIME ERRORS)
-    // =========================================================================
-    class ErrorBoundary extends React.Component {
-      constructor(props) {
-        super(props);
-        this.state = { hasError: false, message: '' };
-      }
-      static getDerivedStateFromError(error) {
-        return { hasError: true, message: error?.message || 'Unexpected UI Error' };
-      }
-      render() {
-        if (this.state.hasError) {
-          return (
-            <div style={{ minHeight: '100vh', background: '#0f172a', color: '#f8fafc', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center' }}>
-              <h2 style={{ fontSize: 18, fontWeight: 700, color: '#fbbf24', marginBottom: 8 }}>Study FlipBook Recovery</h2>
-              <p style={{ fontSize: 12, color: '#fca5a5', background: '#1e293b', padding: 12, borderRadius: 12, maxWidth: 360, marginBottom: 14 }}>{this.state.message}</p>
-              <button onClick={() => window.__hardResetApp()} style={{ padding: '10px 18px', borderRadius: 10, border: 'none', background: '#f59e0b', color: '#0f172a', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
-                Clear Cache & Reload
-              </button>
-            </div>
-          );
-        }
-        return this.props.children;
-      }
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     }
 
     // =========================================================================
@@ -310,7 +251,7 @@
           const img = new Image();
           img.onload = () => {
             const ok = img.naturalWidth === expectedW && img.naturalHeight === expectedH;
-            resolve({ ok, size: `${img.naturalWidth}x${img.naturalHeight}` });
+            resolve({ ok, size: img.naturalWidth + 'x' + img.naturalHeight });
           };
           img.onerror = () => resolve({ ok: false, size: 'Missing / 404' });
           img.src = src + '?t=' + Date.now();
@@ -398,7 +339,7 @@
     };
 
     // =========================================================================
-    // 3. BUILT-IN TEXTBOOKS & EDUCATIONAL DATA
+    // 3. BUILT-IN TEXTBOOKS (SAFE ARRAY JOIN - NO BACKTICKS)
     // =========================================================================
     const BUILTIN_BOOKS = [
       {
@@ -421,32 +362,104 @@
           {
             title: 'Chapter 1: Real Numbers & Euclid’s Lemma',
             chapter: 'Unit I: Number Systems',
-            content: `Fundamental Theorem of Arithmetic:\nEvery composite number can be expressed (factorised) as a product of primes, and this factorisation is unique, apart from the order in which the prime factors occur.\n\nKey Formulas:\n• For any two positive integers a and b:\n  HCF(a, b) × LCM(a, b) = a × b\n\n• Irrationality Proof Rule:\n  If a prime p divides a², then p divides a, where a is a positive integer.\n\nBoard Exam Tip:\nAlways verify prime factorization using factor trees before finding HCF and LCM in 2-mark questions.`
+            content: [
+              'Fundamental Theorem of Arithmetic:',
+              'Every composite number can be expressed (factorised) as a product of primes, and this factorisation is unique, apart from the order in which the prime factors occur.',
+              '',
+              'Key Formulas:',
+              '• For any two positive integers a and b:',
+              '  HCF(a, b) × LCM(a, b) = a × b',
+              '',
+              '• Irrationality Proof Rule:',
+              '  If a prime p divides a², then p divides a, where a is a positive integer.',
+              '',
+              'Board Exam Tip:',
+              'Always verify prime factorization using factor trees before finding HCF and LCM in 2-mark questions.'
+            ].join('\n')
           },
           {
             title: 'Chapter 2: Polynomials & Quadratic Equations',
             chapter: 'Unit II: Algebra',
-            content: `Relationship between Zeroes & Coefficients:\nFor a quadratic polynomial P(x) = ax² + bx + c (a ≠ 0) with zeroes α and β:\n• Sum of zeroes (α + β) = -b / a\n• Product of zeroes (α · β) = c / a\n\nQuadratic Formula (Sridharacharya Rule):\nx = [ -b ± √(b² - 4ac) ] / 2a\n\nDiscriminant (D = b² - 4ac):\n1. D > 0 → Two distinct real roots\n2. D = 0 → Two equal real roots\n3. D < 0 → No real roots`
+            content: [
+              'Relationship between Zeroes & Coefficients:',
+              'For a quadratic polynomial P(x) = ax² + bx + c (a ≠ 0) with zeroes α and β:',
+              '• Sum of zeroes (α + β) = -b / a',
+              '• Product of zeroes (α · β) = c / a',
+              '',
+              'Quadratic Formula (Sridharacharya Rule):',
+              'x = [ -b ± √(b² - 4ac) ] / 2a',
+              '',
+              'Discriminant (D = b² - 4ac):',
+              '1. D > 0 → Two distinct real roots',
+              '2. D = 0 → Two equal real roots',
+              '3. D < 0 → No real roots'
+            ].join('\n')
           },
           {
             title: 'Chapter 3: Arithmetic Progressions (AP)',
             chapter: 'Unit II: Algebra',
-            content: `An Arithmetic Progression is a list of numbers in which each term is obtained by adding a fixed number d (common difference) to the preceding term.\n\nEssential Formulas:\n• nth Term of an AP:\n  aₙ = a + (n - 1)d\n\n• Sum of first n terms:\n  Sₙ = (n / 2) × [ 2a + (n - 1)d ]\n  Sₙ = (n / 2) × (a + l)  [where l is the last term]\n\n• nth term from the end:\n  l - (n - 1)d`
+            content: [
+              'An Arithmetic Progression is a list of numbers in which each term is obtained by adding a fixed number d (common difference) to the preceding term.',
+              '',
+              'Essential Formulas:',
+              '• nth Term of an AP: aₙ = a + (n - 1)d',
+              '• Sum of first n terms: Sₙ = (n / 2) × [ 2a + (n - 1)d ]',
+              '• Sₙ = (n / 2) × (a + l)  [where l is the last term]',
+              '• nth term from the end: l - (n - 1)d'
+            ].join('\n')
           },
           {
             title: 'Chapter 4: Introduction to Trigonometry',
             chapter: 'Unit V: Trigonometry',
-            content: `Trigonometric Ratios in a Right Triangle:\n• sin θ = Perpendicular / Hypotenuse\n• cos θ = Base / Hypotenuse\n• tan θ = Perpendicular / Base = sin θ / cos θ\n\nFundamental Identities:\n1. sin²θ + cos²θ = 1\n2. 1 + tan²θ = sec²θ\n3. 1 + cot²θ = cosec²θ\n\nStandard Values:\n• sin 30° = 1/2 | cos 60° = 1/2\n• sin 45° = 1/√2 | tan 45° = 1\n• sin 60° = √3/2 | tan 60° = √3`
+            content: [
+              'Trigonometric Ratios in a Right Triangle:',
+              '• sin θ = Perpendicular / Hypotenuse',
+              '• cos θ = Base / Hypotenuse',
+              '• tan θ = Perpendicular / Base = sin θ / cos θ',
+              '',
+              'Fundamental Identities:',
+              '1. sin²θ + cos²θ = 1',
+              '2. 1 + tan²θ = sec²θ',
+              '3. 1 + cot²θ = cosec²θ',
+              '',
+              'Standard Values:',
+              '• sin 30° = 1/2 | cos 60° = 1/2',
+              '• sin 45° = 1/√2 | tan 45° = 1',
+              '• sin 60° = √3/2 | tan 60° = √3'
+            ].join('\n')
           },
           {
             title: 'Chapter 5: Surface Areas & Volumes',
             chapter: 'Unit VI: Mensuration',
-            content: `3D Solid Mensuration Quick Sheet:\n\n1. Cylinder (radius r, height h):\n   • CSA = 2πrh  |  TSA = 2πr(r + h)  |  Volume = πr²h\n\n2. Cone (radius r, height h, slant height l = √(r²+h²)):\n   • CSA = πrl   |  TSA = πr(r + l)   |  Volume = (1/3)πr²h\n\n3. Sphere & Hemisphere:\n   • Sphere SA = 4πr²  |  Volume = (4/3)πr³\n   • Hemisphere CSA = 2πr²  |  TSA = 3πr²  |  Volume = (2/3)πr³`
+            content: [
+              '3D Solid Mensuration Quick Sheet:',
+              '',
+              '1. Cylinder (radius r, height h):',
+              '   • CSA = 2πrh | TSA = 2πr(r + h) | Volume = πr²h',
+              '',
+              '2. Cone (radius r, height h, slant height l = √(r²+h²)):',
+              '   • CSA = πrl | TSA = πr(r + l) | Volume = (1/3)πr²h',
+              '',
+              '3. Sphere & Hemisphere:',
+              '   • Sphere SA = 4πr² | Volume = (4/3)πr³',
+              '   • Hemisphere CSA = 2πr² | TSA = 3πr² | Volume = (2/3)πr³'
+            ].join('\n')
           },
           {
             title: 'Chapter 6: Statistics & Probability',
             chapter: 'Unit VII: Data & Chance',
-            content: `Measures of Central Tendency:\n• Mean (Direct Method): x̄ = Σfᵢxᵢ / Σfᵢ\n• Mode = l + [ (f₁ - f₀) / (2f₁ - f₀ - f₂) ] × h\n• Median = l + [ (n/2 - cf) / f ] × h\n• Empirical Formula: 3 Median = Mode + 2 Mean\n\nProbability:\n• P(E) = Number of favourable outcomes / Total outcomes\n• 0 ≤ P(E) ≤ 1\n• P(E) + P(not E) = 1`
+            content: [
+              'Measures of Central Tendency:',
+              '• Mean (Direct Method): x̄ = Σfᵢxᵢ / Σfᵢ',
+              '• Mode = l + [ (f₁ - f₀) / (2f₁ - f₀ - f₂) ] × h',
+              '• Median = l + [ (n/2 - cf) / f ] × h',
+              '• Empirical Formula: 3 Median = Mode + 2 Mean',
+              '',
+              'Probability:',
+              '• P(E) = Number of favourable outcomes / Total outcomes',
+              '• 0 ≤ P(E) ≤ 1',
+              '• P(E) + P(not E) = 1'
+            ].join('\n')
           }
         ]
       },
@@ -470,27 +483,80 @@
           {
             title: 'Chemical Reactions & Equations',
             chapter: 'Chemistry • Chapter 1',
-            content: `Types of Chemical Reactions:\n1. Combination Reaction: Two or more reactants combine to form a single product.\n   Example: CaO(s) + H₂O(l) → Ca(OH)₂(aq) + Heat (Exothermic)\n\n2. Decomposition Reaction: Single compound breaks down via Heat (Thermal), Light (Photolytic), or Electricity (Electrolytic).\n   Example: 2AgCl(s) —Sunlight→ 2Ag(s) + Cl₂(g)\n\n3. Redox Reaction: Oxidation (gain of O / loss of H) and Reduction (loss of O / gain of H) occur simultaneously.`
+            content: [
+              'Types of Chemical Reactions:',
+              '1. Combination Reaction: Two or more reactants combine to form a single product.',
+              '   Example: CaO(s) + H₂O(l) → Ca(OH)₂(aq) + Heat (Exothermic)',
+              '',
+              '2. Decomposition Reaction: Single compound breaks down via Heat (Thermal), Light (Photolytic), or Electricity (Electrolytic).',
+              '   Example: 2AgCl(s) —Sunlight→ 2Ag(s) + Cl₂(g)',
+              '',
+              '3. Redox Reaction: Oxidation (gain of O / loss of H) and Reduction (loss of O / gain of H) occur simultaneously.'
+            ].join('\n')
           },
           {
             title: 'Acids, Bases and Salts',
             chapter: 'Chemistry • Chapter 2',
-            content: `pH Scale (0 to 14):\n• pH < 7: Acidic solution (higher H⁺ ion concentration)\n• pH = 7: Neutral (Pure water)\n• pH > 7: Basic/Alkaline solution (higher OH⁻ concentration)\n\nImportant Compounds:\n• Bleaching Powder: CaOCl₂ (Prepared by passing Cl₂ over dry slaked lime)\n• Baking Soda: NaHCO₃ (Sodium hydrogencarbonate)\n• Washing Soda: Na₂CO₃·10H₂O\n• Plaster of Paris (POP): CaSO₄·½H₂O`
+            content: [
+              'pH Scale (0 to 14):',
+              '• pH < 7: Acidic solution (higher H⁺ ion concentration)',
+              '• pH = 7: Neutral (Pure water)',
+              '• pH > 7: Basic/Alkaline solution (higher OH⁻ concentration)',
+              '',
+              'Important Compounds:',
+              '• Bleaching Powder: CaOCl₂',
+              '• Baking Soda: NaHCO₃ (Sodium hydrogencarbonate)',
+              '• Washing Soda: Na₂CO₃·10H₂O',
+              '• Plaster of Paris (POP): CaSO₄·½H₂O'
+            ].join('\n')
           },
           {
             title: 'Life Processes – Nutrition & Respiration',
             chapter: 'Biology • Chapter 5',
-            content: `Photosynthesis Equation:\n6CO₂ + 12H₂O —(Chlorophyll + Sunlight)→ C₆H₁₂O₆ + 6O₂ + 6H₂O\n\nThree Events of Photosynthesis:\n1. Absorption of light energy by chlorophyll.\n2. Conversion of light energy to chemical energy & splitting of water molecules.\n3. Reduction of carbon dioxide to carbohydrates.\n\nHuman Heart:\nDouble circulation ensures oxygenated and deoxygenated blood never mix, supporting high energy demands.`
+            content: [
+              'Photosynthesis Equation:',
+              '6CO₂ + 12H₂O —(Chlorophyll + Sunlight)→ C₆H₁₂O₆ + 6O₂ + 6H₂O',
+              '',
+              'Three Events of Photosynthesis:',
+              '1. Absorption of light energy by chlorophyll.',
+              '2. Conversion of light energy to chemical energy & splitting of water molecules.',
+              '3. Reduction of carbon dioxide to carbohydrates.',
+              '',
+              'Human Heart:',
+              'Double circulation ensures oxygenated and deoxygenated blood never mix, supporting high energy demands.'
+            ].join('\n')
           },
           {
             title: 'Light: Reflection and Refraction',
             chapter: 'Physics • Chapter 9',
-            content: `Mirror Formula & Magnification:\n• 1/f = 1/v + 1/u   (where f = R/2)\n• Magnification (m) = h'/h = -v/u\n\nLens Formula & Power:\n• 1/f = 1/v - 1/u\n• Magnification (m) = h'/h = v/u\n• Power of Lens (P) = 1 / f(in meters)  [SI Unit: Dioptre (D)]\n\nSnell's Law of Refraction:\nsin i / sin r = constant (n₂₁)`
+            content: [
+              'Mirror Formula & Magnification:',
+              '• 1/f = 1/v + 1/u   (where f = R/2)',
+              '• Magnification (m) = h_i/h_o = -v/u',
+              '',
+              'Lens Formula & Power:',
+              '• 1/f = 1/v - 1/u',
+              '• Magnification (m) = h_i/h_o = v/u',
+              '• Power of Lens (P) = 1 / f(in meters)  [SI Unit: Dioptre (D)]',
+              '',
+              'Snell Law of Refraction: sin i / sin r = constant (n₂₁)'
+            ].join('\n')
           },
           {
             title: 'Electricity & Magnetic Effects',
             chapter: 'Physics • Chapter 11 & 12',
-            content: `Ohm's Law:\nAt constant temperature, V = I × R\n\nResistance & Resistivity:\n• R = ρ × (L / A)  [SI Unit of ρ is Ω·m]\n• Series: Rₛ = R₁ + R₂ + R₃\n• Parallel: 1/Rₚ = 1/R₁ + 1/R₂ + 1/R₃\n\nJoule's Law of Heating:\nH = I²Rt = VIt = (V²/R)t\n• Electric Power: P = VI = I²R = V²/R (Unit: Watt)`
+            content: [
+              'Ohm Law: At constant temperature, V = I × R',
+              '',
+              'Resistance & Resistivity:',
+              '• R = ρ × (L / A)  [SI Unit of ρ is Ω·m]',
+              '• Series: Rₛ = R₁ + R₂ + R₃',
+              '• Parallel: 1/Rₚ = 1/R₁ + 1/R₂ + 1/R₃',
+              '',
+              'Joule Law of Heating:',
+              'H = I²Rt = VIt = (V²/R)t',
+              '• Electric Power: P = VI = I²R = V²/R (Unit: Watt)'
+            ].join('\n')
           }
         ]
       },
@@ -514,4 +580,170 @@
           {
             title: 'Mastering All 12 Tenses',
             chapter: 'Section A: Core Grammar',
-            content: `Tense Structure Matrix:\n\n1. Present Simple: Subject + V₁(s/es) + Object\n   Use: Universal truths, daily habits.\n2. Present Continuous: S
+            content: [
+              'Tense Structure Matrix:',
+              '',
+              '1. Present Simple: Subject + V1(s/es) + Object',
+              '   Use: Universal truths, daily habits.',
+              '2. Present Continuous: Sub + is/am/are + V1-ing',
+              '3. Present Perfect: Sub + has/have + V3',
+              '',
+              '4. Past Simple: Sub + V2 + Object',
+              '5. Past Perfect: Sub + had + V3 (Action completed before another past action)',
+              '',
+              '6. Future Simple: Sub + will/shall + V1'
+            ].join('\n')
+          },
+          {
+            title: 'Active & Passive Voice Rules',
+            chapter: 'Section B: Transformation',
+            content: [
+              'Golden Rules for Voice Change:',
+              '• Object of Active becomes Subject of Passive.',
+              '• Always use Past Participle (V3) in Passive Voice.',
+              '• Use "by" before the agent.',
+              '',
+              'Tense Conversions:',
+              '• V1 → is/am/are + V3',
+              '• V2 → was/were + V3',
+              '• is/am/are + V-ing → is/am/are + being + V3',
+              '• has/have + V3 → has/have + been + V3',
+              '• Modal + V1 → Modal + be + V3'
+            ].join('\n')
+          },
+          {
+            title: 'Direct & Indirect Speech (Narration)',
+            chapter: 'Section C: Reported Speech',
+            content: [
+              'Reporting Verb in Past Tense Shifts:',
+              '• Present Simple → Past Simple',
+              '• Present Continuous → Past Continuous',
+              '• Present Perfect → Past Perfect',
+              '• Past Simple → Past Perfect',
+              '• will → would | can → could | may → might',
+              '',
+              'Time & Place Changes:',
+              '• now → then | today → that day',
+              '• tomorrow → the next day | yesterday → the previous day',
+              '• here → there | this → that'
+            ].join('\n')
+          },
+          {
+            title: 'High-Frequency Academic Vocabulary',
+            chapter: 'Section D: Word Power',
+            content: [
+              '1. Ubiquitous (adj): Present everywhere at the same time.',
+              '2. Pragmatic (adj): Dealing with things sensibly and realistically.',
+              '3. Resilience (noun): The capacity to recover quickly from difficulties.',
+              '4. Ephemeral (adj): Lasting for a very short time.',
+              '5. Alacrity (noun): Brisk and cheerful readiness.',
+              '6. Benevolent (adj): Well-meaning and kindly.'
+            ].join('\n')
+          }
+        ]
+      },
+      {
+        id: 'book-brain-tips',
+        title: 'Topper’s Study Secrets & Brain Boosters',
+        subtitle: 'Memory Palaces, Active Recall & Exam Psychology',
+        author: 'Cognitive Learning Lab',
+        category: 'Study Skills',
+        type: 'builtin',
+        coverGradient: 'from-purple-700 via-fuchsia-800 to-slate-900',
+        accentColor: '#a855f7',
+        favorite: true,
+        lastPage: 1,
+        lastOpened: Date.now() - 36000000,
+        createdAt: Date.now() - 86400000 * 2,
+        bookmarks: [1],
+        highlights: {},
+        pageNotes: {},
+        pages: [
+          {
+            title: 'Active Recall & Spaced Repetition',
+            chapter: 'Chapter 1: Memory Science',
+            content: [
+              'Why Re-reading Fails:',
+              'Passive re-reading creates an illusion of competence. Testing yourself forces the brain to retrieve neural pathways.',
+              '',
+              'The 1-3-7-21 Revision Rule:',
+              '• Day 1: Learn & summarize the chapter.',
+              '• Day 3: Solve 10 practice questions without notes.',
+              '• Day 7: Quick 10-minute formula/concept review.',
+              '• Day 21: Full mock test evaluation.'
+            ].join('\n')
+          },
+          {
+            title: 'The Feynman Technique',
+            chapter: 'Chapter 2: Deep Understanding',
+            content: [
+              '4 Steps to Master Any Complex Topic:',
+              '1. Pick a concept and write its title at the top of a blank page.',
+              '2. Explain it in simple, plain language as if teaching a 12-year-old.',
+              '3. Identify gaps where you stumble or use jargon — go back to the book.',
+              '4. Simplify and create vivid analogies.'
+            ].join('\n')
+          },
+          {
+            title: 'Exam Hall Time Management',
+            chapter: 'Chapter 3: Peak Performance',
+            content: [
+              'The 15-Minute Reading Strategy:',
+              '• Categorize questions into A (100% sure), B (Need calculation), C (Tricky).',
+              '• Attempt Section A first to build unstoppable momentum.',
+              '• Leave 15 minutes at the end strictly for checking units, signs (+ / -), and question numbers.'
+            ].join('\n')
+          }
+        ]
+      }
+    ];
+
+    const EDUCATIONAL_DATA = {
+      mathsFormulas: [
+        { chapter: 'Real Numbers', title: 'Euclid & HCF-LCM', formula: 'HCF(a,b) × LCM(a,b) = a × b', note: 'Applicable for two positive integers only.' },
+        { chapter: 'Polynomials', title: 'Quadratic Zeroes', formula: 'α + β = -b/a,   αβ = c/a', note: 'For ax² + bx + c = 0' },
+        { chapter: 'Quadratic Equations', title: 'Quadratic Formula', formula: 'x = (-b ± √(b² - 4ac)) / 2a', note: 'D = b² - 4ac is the discriminant.' },
+        { chapter: 'Arithmetic Progressions', title: 'nth Term & Sum', formula: 'aₙ = a + (n-1)d  |  Sₙ = n/2[2a + (n-1)d]', note: 'd = common difference' },
+        { chapter: 'Coordinate Geometry', title: 'Distance & Section', formula: 'd = √[(x₂-x₁)² + (y₂-y₁)²]', note: 'Midpoint: ((x₁+x₂)/2, (y₁+y₂)/2)' },
+        { chapter: 'Trigonometry', title: 'Pythagorean Identities', formula: 'sin²θ + cos²θ = 1 | 1 + tan²θ = sec²θ', note: '1 + cot²θ = cosec²θ' },
+        { chapter: 'Triangles', title: 'Thales Theorem (BPT)', formula: 'AD / DB = AE / EC', note: 'When DE ∥ BC in △ABC' },
+        { chapter: 'Circles', title: 'Area & Sector', formula: 'Sector Area = (θ/360°) × πr²', note: 'Arc Length = (θ/360°) × 2πr' },
+        { chapter: 'Mensuration', title: 'Frustum & Cone Volume', formula: 'Cone V = ⅓πr²h | Sphere V = ⁴⁄₃πr³', note: 'Cylinder V = πr²h' },
+        { chapter: 'Statistics', title: 'Empirical Relationship', formula: '3 Median = Mode + 2 Mean', note: 'Crucial for 1-mark MCQs' }
+      ],
+      scienceConcepts: [
+        { subject: 'Chemistry', topic: 'Double Displacement Reaction', def: 'Reactions in which there is an exchange of ions between the reactants, often forming an insoluble precipitate.', example: 'Na₂SO₄(aq) + BaCl₂(aq) → BaSO₄(s)↓ + 2NaCl(aq)' },
+        { subject: 'Chemistry', topic: 'Homologous Series', def: 'A series of carbon compounds having the same functional group where successive members differ by a -CH₂- unit (14u mass).', example: 'CH₄, C₂H₆, C₃H₈ (Alkanes)' },
+        { subject: 'Physics', topic: 'Refractive Index (n)', def: 'Ratio of speed of light in vacuum (c = 3×10⁸ m/s) to speed of light in the medium (v).', example: 'n = c / v (Diamond has n = 2.42)' },
+        { subject: 'Physics', topic: 'Fleming’s Left-Hand Rule', def: 'Stretch thumb, forefinger, and middle finger mutually perpendicular: Forefinger = Field, Middle = Current, Thumb = Force/Motion.', example: 'Used in Electric Motors' },
+        { subject: 'Biology', topic: 'Nephron (Excretory Unit)', def: 'Structural and functional filtration unit of the kidney consisting of Bowman’s capsule, glomerulus, and renal tubule.', example: 'Selective reabsorption of glucose & water' },
+        { subject: 'Biology', topic: 'Mendel’s Law of Segregation', def: 'During gamete formation, the two alleles for a trait separate so each gamete carries only one allele.', example: 'Monohybrid F2 Phenotypic Ratio = 3:1' }
+      ],
+      englishGrammar: [
+        { topic: 'Modals', rule: 'Can / Could / May / Might / Must / Should', detail: '• Must: Strong obligation (You must wear a helmet).\n• Should: Moral advice (We should respect elders).\n• May: Formal permission or 50% possibility.' },
+        { topic: 'Subject-Verb Concord', rule: 'Singular Subject → Singular Verb', detail: '• "Each", "Every", "Neither", "Either" always take a singular verb.\n• Example: Neither of the two boys was present.' },
+        { topic: 'Determiners', rule: 'Few / A few / The few & Little / A little', detail: '• Few = hardly any (negative) | A few = some (positive)\n• Used with countable nouns; Little is used with uncountable nouns.' },
+        { topic: 'Conditional Clauses', rule: 'If + Simple Present → Will + V1', detail: '• Type 1 (Real): If you study hard, you will succeed.\n• Type 2 (Hypothetical): If I were a bird, I would fly.' }
+      ],
+      mcqBank: [
+        { id: 'q1', subject: 'Maths', question: 'If HCF(26, 169) = 13, then what is LCM(26, 169)?', options: ['26', '52', '338', '13'], answer: 2, explanation: 'LCM = (26 × 169) / 13 = 2 × 169 = 338.' },
+        { id: 'q2', subject: 'Science', question: 'Which of the following lenses would you prefer to use while reading small letters found in a dictionary?', options: ['A convex lens of focal length 50 cm', 'A concave lens of focal length 50 cm', 'A convex lens of focal length 5 cm', 'A concave lens of focal length 5 cm'], answer: 2, explanation: 'A convex lens acts as a magnifier, and smaller focal length (5 cm) gives higher magnifying power (P = 1/f).' },
+        { id: 'q3', subject: 'Science', question: 'What happens when dilute hydrochloric acid is added to iron fillings?', options: ['Hydrogen gas and iron chloride are produced', 'Chlorine gas and iron hydroxide are produced', 'No reaction takes place', 'Iron salt and water are produced'], answer: 0, explanation: 'Fe(s) + 2HCl(aq) → FeCl₂(aq) + H₂(g)↑' },
+        { id: 'q4', subject: 'Maths', question: 'The value of (sin 30° + cos 60°) - (sin 60° + cos 30°) is:', options: ['0', '1 + 2√3', '1 - √3', '1 + √3'], answer: 2, explanation: '(1/2 + 1/2) - (√3/2 + √3/2) = 1 - √3.' },
+        { id: 'q5', subject: 'English', question: 'Identify the correct passive form: "She writes a letter."', options: ['A letter was written by her.', 'A letter is written by her.', 'A letter is being written by her.', 'A letter has been written by her.'], answer: 1, explanation: 'Simple Present Active (V1) changes to is/am/are + V3 in Passive voice.' },
+        { id: 'q6', subject: 'Science', question: 'The breakdown of pyruvate to give carbon dioxide, water and energy takes place in:', options: ['Cytoplasm', 'Mitochondria', 'Chloroplast', 'Nucleus'], answer: 1, explanation: 'Aerobic respiration completes inside the mitochondria producing 38 ATP molecules.' }
+      ],
+      importantQuestions: [
+        { subject: 'Maths', marks: '4M', q: 'Prove that √5 is an irrational number.', ans: 'Assume √5 = a/b (coprime integers, b≠0) → 5b² = a² → 5 divides a → let a = 5c → 5b² = 25c² → b² = 5c² → 5 divides b. Contradiction since a, b have common factor 5.' },
+        { subject: 'Science', marks: '3M', q: 'Why do ionic compounds have high melting points?', ans: 'Ionic compounds have strong electrostatic forces of attraction between oppositely charged ions; considerable energy is required to break these strong inter-ionic bonds.' },
+        { subject: 'Science', marks: '5M', q: 'State Ohm’s Law. Draw a circuit diagram to verify it and define 1 Ohm.', ans: 'V ∝ I at constant temperature (V = IR). 1 Ohm is the resistance of a conductor when 1 Ampere current flows under a potential difference of 1 Volt.' },
+        { subject: 'English', marks: '3M', q: 'How did Lencho’s hope change into despair after the hailstorm?', ans: 'Lencho expected a gentle rain for his ripe corn, but a destructive hailstorm ruined the entire harvest, leaving his family on the verge of starvation.' }
+      ]
+    };
+
+    // =========================================================================
+    // 4. SVG ICONS COMPONENT
+    // =========================================================================
+    const Icon = ({ name, className = "w-5 h-5" }) => {
+      const icons = {
+        book: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.74
