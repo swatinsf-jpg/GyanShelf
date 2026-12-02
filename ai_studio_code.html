@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <title>Study FlipBook – Premium Offline Digital Library</title>
+
+  <!-- Early PWA Install Prompt & Service Worker Registration -->
+  <script>
+    window.__deferredInstallPrompt = null;
+    window.__swRegistered = false;
+
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      window.__deferredInstallPrompt = e;
+      window.dispatchEvent(new Event('pwa-install-available'));
+    });
+
+    window.addEventListener('appinstalled', function () {
+      window.__deferredInstallPrompt = null;
+      window.dispatchEvent(new Event('pwa-installed'));
+    });
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker
+          .register('./sw.js', { scope: './' })
+          .then(function () {
+            window.__swRegistered = true;
+            window.dispatchEvent(new Event('pwa-sw-ready'));
+          })
+          .catch(function (err) {
+            console.warn('SW registration failed:', err);
+          });
+      });
+    }
+  </script>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            navy: {
+              850: '#131c31',
+              900: '#0f172a',
+              950: '#090d16',
+            },
+            wood: {
+              light: '#d4a373',
+              medium: '#9c6644',
+              dark: '#582f0e',
+              shelf: '#3d1e0a',
+            },
+            paper: {
+              cream: '#fdfbf7',
+              sepia: '#f4ecd8',
+              aged: '#e8dec3',
+            }
+          },
+          fontFamily: {
+            serif: ['Georgia', 'Cambria', '"Times New Roman"', 'Times', 'serif'],
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            hindi: ['"Noto Sans Devanagari"', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&family=Merriweather:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+
+  <!-- React & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <!-- Babel for JSX -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- PDF.js for Real Offline PDF Rendering -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', 'Noto Sans Devanagari', sans-serif;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    .bookshelf-bg {
+      background: linear-gradient(180deg, #2b170a 0%, #3e200d 50%, #241207 100%);
+      box-shadow: inset 0 10px 25px rgba(0, 0, 0, 0.75);
+    }
+
+    .wood-plank {
+      background: linear-gradient(180deg, #8b5a2b 0%, #6b4226 45%, #4a2c18 100%);
+      box-shadow: 0 8px 16px rgba(0, 0, 0, 0.65), inset 0 2px 3px rgba(255, 220, 180, 0.25);
+      border-top: 1px solid rgba(255, 215, 170, 0.2);
+    }
+
+    .book-card-3d {
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
+      transform-style: preserve-3d;
+    }
+    .book-card-3d:hover {
+      transform: translateY(-6px) rotateY(-6deg);
+      box-shadow: 8px 12px 20px rgba(0, 0, 0, 0.45);
+    }
+    .book-spine-shadow {
+      background: linear-gradient(90deg, rgba(255,255,255,0.28) 0%, rgba(0,0,0,0.18) 8%, rgba(255,255,255,0.12) 14%, rgba(0,0,0,0.05) 100%);
+    }
+
+    .flipbook-perspective {
+      perspective: 2200px;
+    }
+
+    .book-spread {
+      transform-style: preserve-3d;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0,0,0,0.1);
+    }
+
+    .page-flip-next {
+      animation: flipNextAnim 0.55s cubic-bezier(0.45, 0.05, 0.55, 0.95);
+    }
+
+    .page-flip-prev {
+      animation: flipPrevAnim 0.55s cubic-bezier(0.45, 0.05, 0.55, 0.95);
+    }
+
+    @keyframes flipNextAnim {
+      0% { transform: rotateY(0deg); filter: brightness(1); }
+      50% { transform: rotateY(-18deg) scale(0.985); filter: brightness(0.92); box-shadow: -15px 10px 30px rgba(0,0,0,0.25); }
+      100% { transform: rotateY(0deg); filter: brightness(1); }
+    }
+
+    @keyframes flipPrevAnim {
+      0% { transform: rotateY(0deg); filter: brightness(1); }
+      50% { transform: rotateY(18deg) scale(0.985); filter: brightness(0.92); box-shadow: 15px 10px 30px rgba(0,0,0,0.25); }
+      100% { transform: rotateY(0deg); filter: brightness(1); }
+    }
+
+    .book-gutter-left {
+      background: linear-gradient(90deg, rgba(0,0,0,0) 88%, rgba(0,0,0,0.08) 97%, rgba(0,0,0,0.18) 100%);
+    }
+    .book-gutter-right {
+      background: linear-gradient(270deg, rgba(0,0,0,0) 88%, rgba(0,0,0,0.08) 97%, rgba(0,0,0,0.18) 100%);
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.7); }
+
+    .selectable-text {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-navy-950 dark:text-slate-100 transition-colors duration-200">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useMemo, useCallback } = React;
+
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    // =========================================================================
+    // 1. PWA DIAGNOSTICS & SERVICE WORKER STATUS CHECKER
+    // =========================================================================
+    const checkPwaHealth = async (onStatusChange) => {
+      const report = {
+        httpsOk: window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1',
+        swOk: false,
+        manifestOk: false,
+        icon192Ok: false,
+        icon192Size: 'Checking...',
+        icon512Ok: false,
+        icon512Size: 'Checking...'
+      };
+
+      try {
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration('./');
+          report.swOk = Boolean(reg || window.__swRegistered);
+        }
+      } catch (_) {}
+
+      try {
+        const res = await fetch('./manifest.json', { cache: 'no-store' });
+        if (res.ok) {
+          const json = await res.json();
+          report.manifestOk = Boolean(json.name && json.start_url && Array.isArray(json.icons));
+        }
+      } catch (_) {}
+
+      const verifyImage = (src, expectedW, expectedH) =>
+        new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            const ok = img.naturalWidth === expectedW && img.naturalHeight === expectedH;
+            resolve({ ok, size: `${img.naturalWidth}x${img.naturalHeight}` });
+          };
+          img.onerror = () => resolve({ ok: false, size: 'Missing / 404' });
+          img.src = src + '?t=' + Date.now();
+        });
+
+      const i192 = await verifyImage('./icon-192.png', 192, 192);
+      report.icon192Ok = i192.ok;
+      report.icon192Size = i192.size;
+
+      const i512 = await verifyImage('./icon-512.png', 512, 512);
+      report.icon512Ok = i512.ok;
+      report.icon512Size = i512.size;
+
+      onStatusChange(report.swOk, report);
+    };
+
+    // =========================================================================
+    // 2. INDEXEDDB PERSISTENT STORAGE ENGINE
+    // =========================================================================
+    const DB_NAME = 'StudyFlipBookDB';
+    const DB_VERSION = 1;
+
+    const idb = {
+      open() {
+        return new Promise((resolve, reject) => {
+          const req = indexedDB.open(DB_NAME, DB_VERSION);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('books')) db.createObjectStore('books', { keyPath: 'id' });
+            if (!db.objectStoreNames.contains('pdfFiles')) db.createObjectStore('pdfFiles', { keyPath: 'id' });
+            if (!db.objectStoreNames.contains('notes')) db.createObjectStore('notes', { keyPath: 'id' });
+            if (!db.objectStoreNames.contains('appState')) db.createObjectStore('appState', { keyPath: 'key' });
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      },
+      async getAll(storeName) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, 'readonly');
+          const req = tx.objectStore(storeName).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+      },
+      async get(storeName, key) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, 'readonly');
+          const req = tx.objectStore(storeName).get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      },
+      async put(storeName, value) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, 'readwrite');
+          const req = tx.objectStore(storeName).put(value);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      },
+      async delete(storeName, key) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, 'readwrite');
+          const req = tx.objectStore(storeName).delete(key);
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      },
+      async clearAll() {
+        const db = await this.open();
+        const stores = ['books', 'pdfFiles', 'notes', 'appState'];
+        for (const s of stores) {
+          await new Promise((resolve) => {
+            const tx = db.transaction(s, 'readwrite');
+            tx.objectStore(s).clear();
+            tx.oncomplete = resolve;
+          });
+        }
+      }
+    };
+
+    // =========================================================================
+    // 3. BUILT-IN TEXTBOOKS & EDUCATIONAL DATA
+    // =========================================================================
+    const BUILTIN_BOOKS = [
+      {
+        id: 'book-maths-10',
+        title: 'Mathematics Masterclass – Class 10',
+        subtitle: 'Complete NCERT & Board Formula + Concepts Edition',
+        author: 'Academic Editorial Board',
+        category: 'Mathematics',
+        type: 'builtin',
+        coverGradient: 'from-blue-700 via-indigo-800 to-slate-900',
+        accentColor: '#3b82f6',
+        favorite: true,
+        lastPage: 1,
+        lastOpened: Date.now() - 3600000,
+        createdAt: Date.now() - 86400000 * 5,
+        bookmarks: [1, 4],
+        highlights: {},
+        pageNotes: {},
+        pages: [
+          {
+            title: 'Chapter 1: Real Numbers & Euclid’s Lemma',
+            chapter: 'Unit I: Number Systems',
+            content: `Fundamental Theorem of Arithmetic:\nEvery composite number can be expressed (factorised) as a product of primes, and this factorisation is unique, apart from the order in which the prime factors occur.\n\nKey Formulas:\n• For any two positive integers a and b:\n  HCF(a, b) × LCM(a, b) = a × b\n\n• Irrationality Proof Rule:\n  If a prime p divides a², then p divides a, where a is a positive integer.\n\nBoard Exam Tip:\nAlways verify prime factorization using factor trees before finding HCF and LCM in 2-mark questions.`
+          },
+          {
+            title: 'Chapter 2: Polynomials & Quadratic Equations',
+            chapter: 'Unit II: Algebra',
+            content: `Relationship between Zeroes & Coefficients:\nFor a quadratic polynomial P(x) = ax² + bx + c (a ≠ 0) with zeroes α and β:\n• Sum of zeroes (α + β) = -b / a\n• Product of zeroes (α · β) = c / a\n\nQuadratic Formula (Sridharacharya Rule):\nx = [ -b ± √(b² - 4ac) ] / 2a\n\nDiscriminant (D = b² - 4ac):\n1. D > 0 → Two distinct real roots\n2. D = 0 → Two equal real roots\n3. D < 0 → No real roots`
+          },
+          {
+            title: 'Chapter 3: Arithmetic Progressions (AP)',
+            chapter: 'Unit II: Algebra',
+            content: `An Arithmetic Progression is a list of numbers in which each term is obtained by adding a fixed number d (common difference) to the preceding term.\n\nEssential Formulas:\n• nth Term of an AP:\n  aₙ = a + (n - 1)d\n\n• Sum of first n terms:\n  Sₙ = (n / 2) × [ 2a + (n - 1)d ]\n  Sₙ = (n / 2) × (a + l)  [where l is the last term]\n\n• nth term from the end:\n  l - (n - 1)d`
+          },
+          {
+            title: 'Chapter 4: Introduction to Trigonometry',
+            chapter: 'Unit V: Trigonometry',
+            content: `Trigonometric Ratios in a Right Triangle:\n• sin θ = Perpendicular / Hypotenuse\n• cos θ = Base / Hypotenuse\n• tan θ = Perpendicular / Base = sin θ / cos θ\n\nFundamental Identities:\n1. sin²θ + cos²θ = 1\n2. 1 + tan²θ = sec²θ\n3. 1 + cot²θ = cosec²θ\n\nStandard Values:\n• sin 30° = 1/2 | cos 60° = 1/2\n• sin 45° = 1/√2 | tan 45° = 1\n• sin 60° = √3/2 | tan 60° = √3`
+          },
+          {
+            title: 'Chapter 5: Surface Areas & Volumes',
+            chapter: 'Unit VI: Mensuration',
+            content: `3D Solid Mensuration Quick Sheet:\n\n1. Cylinder (radius r, height h):\n   • CSA = 2πrh  |  TSA = 2πr(r + h)  |  Volume = πr²h\n\n2. Cone (radius r, height h, slant height l = √(r²+h²)):\n   • CSA = πrl   |  TSA = πr(r + l)   |  Volume = (1/3)πr²h\n\n3. Sphere & Hemisphere:\n   • Sphere SA = 4πr²  |  Volume = (4/3)πr³\n   • Hemisphere CSA = 2πr²  |  TSA = 3πr²  |  Volume = (2/3)πr³`
+          },
+          {
+            title: 'Chapter 6: Statistics & Probability',
+            chapter: 'Unit VII: Data & Chance',
+            content: `Measures of Central Tendency:\n• Mean (Direct Method): x̄ = Σfᵢxᵢ / Σfᵢ\n• Mode = l + [ (f₁ - f₀) / (2f₁ - f₀ - f₂) ] × h\n• Median = l + [ (n/2 - cf) / f ] × h\n• Empirical Formula: 3 Median = Mode + 2 Mean\n\nProbability:\n• P(E) = Number of favourable outcomes / Total outcomes\n• 0 ≤ P(E) ≤ 1\n• P(E) + P(not E) = 1`
+          }
+        ]
+      },
+      {
+        id: 'book-science-10',
+        title: 'Science Encyclopedia – Physics, Chem & Bio',
+        subtitle: 'Visual Concepts, Reactions & NCERT Exemplar Guide',
+        author: 'Dr. R. K. Verma',
+        category: 'Science',
+        type: 'builtin',
+        coverGradient: 'from-emerald-700 via-teal-800 to-slate-900',
+        accentColor: '#10b981',
+        favorite: true,
+        lastPage: 1,
+        lastOpened: Date.now() - 7200000,
+        createdAt: Date.now() - 86400000 * 4,
+        bookmarks: [2],
+        highlights: {},
+        pageNotes: {},
+        pages: [
+          {
+            title: 'Chemical Reactions & Equations',
+            chapter: 'Chemistry • Chapter 1',
+            content: `Types of Chemical Reactions:\n1. Combination Reaction: Two or more reactants combine to form a single product.\n   Example: CaO(s) + H₂O(l) → Ca(OH)₂(aq) + Heat (Exothermic)\n\n2. Decomposition Reaction: Single compound breaks down via Heat (Thermal), Light (Photolytic), or Electricity (Electrolytic).\n   Example: 2AgCl(s) —Sunlight→ 2Ag(s) + Cl₂(g)\n\n3. Redox Reaction: Oxidation (gain of O / loss of H) and Reduction (loss of O / gain of H) occur simultaneously.`
+          },
+          {
+            title: 'Acids, Bases and Salts',
+            chapter: 'Chemistry • Chapter 2',
+            content: `pH Scale (0 to 14):\n• pH < 7: Acidic solution (higher H⁺ ion concentration)\n• pH = 7: Neutral (Pure water)\n• pH > 7: Basic/Alkaline solution (higher OH⁻ concentration)\n\nImportant Compounds:\n• Bleaching Powder: CaOCl₂ (Prepared by passing Cl₂ over dry slaked lime)\n• Baking Soda: NaHCO₃ (Sodium hydrogencarbonate)\n• Washing Soda: Na₂CO₃·10H₂O\n• Plaster of Paris (POP): CaSO₄·½H₂O`
+          },
+          {
+            title: 'Life Processes – Nutrition & Respiration',
+            chapter: 'Biology • Chapter 5',
+            content: `Photosynthesis Equation:\n6CO₂ + 12H₂O —(Chlorophyll + Sunlight)→ C₆H₁₂O₆ + 6O₂ + 6H₂O\n\nThree Events of Photosynthesis:\n1. Absorption of light energy by chlorophyll.\n2. Conversion of light energy to chemical energy & splitting of water molecules.\n3. Reduction of carbon dioxide to carbohydrates.\n\nHuman Heart:\nDouble circulation ensures oxygenated and deoxygenated blood never mix, supporting high energy demands.`
+          },
+          {
+            title: 'Light: Reflection and Refraction',
+            chapter: 'Physics • Chapter 9',
+            content: `Mirror Formula & Magnification:\n• 1/f = 1/v + 1/u   (where f = R/2)\n• Magnification (m) = h'/h = -v/u\n\nLens Formula & Power:\n• 1/f = 1/v - 1/u\n• Magnification (m) = h'/h = v/u\n• Power of Lens (P) = 1 / f(in meters)  [SI Unit: Dioptre (D)]\n\nSnell's Law of Refraction:\nsin i / sin r = constant (n₂₁)`
+          },
+          {
+            title: 'Electricity & Magnetic Effects',
+            chapter: 'Physics • Chapter 11 & 12',
+            content: `Ohm's Law:\nAt constant temperature, V = I × R\n\nResistance & Resistivity:\n• R = ρ × (L / A)  [SI Unit of ρ is Ω·m]\n• Series: Rₛ = R₁ + R₂ + R₃\n• Parallel: 1/Rₚ = 1/R₁ + 1/R₂ + 1/R₃\n\nJoule's Law of Heating:\nH = I²Rt = VIt = (V²/R)t\n• Electric Power: P = VI = I²R = V²/R (Unit: Watt)`
+          }
+        ]
+      },
+      {
+        id: 'book-english-10',
+        title: 'English Grammar & Composition Mastery',
+        subtitle: 'Tenses, Active-Passive, Narration & Advanced Vocabulary',
+        author: 'Prof. A. Sharma',
+        category: 'English',
+        type: 'builtin',
+        coverGradient: 'from-amber-600 via-orange-700 to-stone-900',
+        accentColor: '#f59e0b',
+        favorite: false,
+        lastPage: 1,
+        lastOpened: Date.now() - 18000000,
+        createdAt: Date.now() - 86400000 * 3,
+        bookmarks: [],
+        highlights: {},
+        pageNotes: {},
+        pages: [
+          {
+            title: 'Mastering All 12 Tenses',
+            chapter: 'Section A: Core Grammar',
+            content: `Tense Structure Matrix:\n\n1. Present Simple: Subject + V₁(s/es) + Object\n   Use: Universal truths, daily habits.\n2. Present Continuous: Sub + is/am/are + V₁-ing\n3. Present Perfect: Sub + has/have + V₃\n\n4. Past Simple: Sub + V₂ + Object\n5. Past Perfect: Sub + had + V₃ (Action completed before another past action)\n\n6. Future Simple: Sub + will/shall + V₁`
+          },
+          {
+            title: 'Active & Passive Voice Rules',
+            chapter: 'Section B: Transformation',
+            content: `Golden Rules for Voice Change:\n• Object of Active becomes Subject of Passive.\n• Always use Past Participle (V₃) in Passive Voice.\n• Use 'by' before the agent.\n\nTense Conversions:\n• V₁ → is/am/are + V₃\n• V₂ → was/were + V₃\n• is/am/are + V-ing → is/am/are + being + V₃\n• has/have + V₃ → has/have + been + V₃\n• Modal + V₁ → Modal + be + V₃`
+          },
+          {
+            title: 'Direct & Indirect Speech (Narration)',
+            chapter: 'Section C: Reported Speech',
+            content: `Reporting Verb in Past Tense Shifts:\n• Present Simple → Past Simple\n• Present Continuous → Past Continuous\n• Present Perfect → Past Perfect\n• Past Simple → Past Perfect\n• will → would | can → could | may → might\n\nTime & Place Changes:\n• now → then | today → that day\n• tomorrow → the next day | yesterday → the previous day\n• here → there | this → that`
+          },
+          {
+            title: 'High-Frequency Academic Vocabulary',
+            chapter: 'Section D: Word Power',
+            content: `1. Ubiquitous (adj): Present everywhere at the same time.\n2. Pragmatic (adj): Dealing with things sensibly and realistically.\n3. Resilience (noun): The capacity to recover quickly from difficulties.\n4. Ephemeral (adj): Lasting for a very short time.\n5. Alacrity (noun): Brisk and cheerful readiness.\n6. Benevolent (adj): Well-meaning and kindly.`
+          }
+        ]
+      },
+      {
+        id: 'book-brain-tips',
+        title: 'Topper’s Study Secrets & Brain Boosters',
+        subtitle: 'Memory Palaces, Active Recall & Exam Psychology',
+        author: 'Cognitive Learning Lab',
+        category: 'Study Skills',
+        type: 'builtin',
+        coverGradient: 'from-purple-700 via-fuchsia-800 to-slate-900',
+        accentColor: '#a855f7',
+        favorite: true,
+        lastPage: 1,
+        lastOpened: Date.now() - 36000000,
+        createdAt: Date.now() - 86400000 * 2,
+        bookmarks: [1],
+        highlights: {},
+        pageNotes: {},
+        pages: [
+          {
+            title: 'Active Recall & Spaced Repetition',
+            chapter: 'Chapter 1: Memory Science',
+            content: `Why Re-reading Fails:\nPassive re-reading creates an illusion of competence. Testing yourself forces the brain to retrieve neural pathways.\n\nThe 1-3-7-21 Revision Rule:\n• Day 1: Learn & summarize the chapter.\n• Day 3: Solve 10 practice questions without notes.\n• Day 7: Quick 10-minute formula/concept review.\n• Day 21: Full mock test evaluation.`
+          },
+          {
+            title: 'The Feynman Technique',
+            chapter: 'Chapter 2: Deep Understanding',
+            content: `4 Steps to Master Any Complex Topic:\n1. Pick a concept and write its title at the top of a blank page.\n2. Explain it in simple, plain language as if teaching a 12-year-old.\n3. Identify gaps where you stumble or use jargon — go back to the book.\n4. Simplify and create vivid analogies.`
+          },
+          {
+            title: 'Exam Hall Time Management',
+            chapter: 'Chapter 3: Peak Performance',
+            content: `The 15-Minute Reading Strategy:\n• Categorize questions into A (100% sure), B (Need calculation), C (Tricky).\n• Attempt Section A first to build unstoppable momentum.\n• Leave 15 minutes at the end strictly for checking units, signs (+ / -), and question numbers.`
+          }
+        ]
+      }
+    ];
+
+    const EDUCATIONAL_DATA = {
+      mathsFormulas: [
+        { chapter: 'Real Num
